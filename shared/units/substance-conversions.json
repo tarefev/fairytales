@@ -1,0 +1,34 @@
+{
+  "description": "Conversions that depend on the substance, not only on the unit. Every implementation (Swift app, Go server) must reproduce them. Amounts are compared with a relative tolerance of 1e-9.",
+  "equivalents": [
+    { "quantity": { "amount": 1200, "unit": "mg" }, "from": "sodium", "to": "salt", "expected": 3048 },
+    { "quantity": { "amount": 3048, "unit": "mg" }, "from": "salt", "to": "sodium", "expected": 1200 },
+    { "quantity": { "amount": 2.3, "unit": "g" }, "from": "sodium", "to": "salt", "expected": 5.842 },
+    { "quantity": { "amount": 5, "unit": "g" }, "from": "salt", "to": "salt", "expected": 5 }
+  ],
+  "internationalUnits": [
+    { "quantity": { "amount": 400, "unit": "iu" }, "substance": "vitamin_d", "to": "mcg", "expected": 10 },
+    { "quantity": { "amount": 1000, "unit": "iu" }, "substance": "vitamin_d", "to": "mg", "expected": 0.025 },
+    { "quantity": { "amount": 10, "unit": "mcg" }, "substance": "vitamin_d", "to": "iu", "expected": 400 },
+    { "quantity": { "amount": 5000, "unit": "iu" }, "substance": "vitamin_a_retinol", "to": "mcg", "expected": 1500 },
+    { "quantity": { "amount": 5000, "unit": "iu" }, "substance": "vitamin_a_beta_carotene", "to": "mcg", "expected": 3000 },
+    { "quantity": { "amount": 100, "unit": "iu" }, "substance": "vitamin_e_natural", "to": "mg", "expected": 67 },
+    { "quantity": { "amount": 100, "unit": "iu" }, "substance": "vitamin_e_synthetic", "to": "mg", "expected": 90 },
+    { "quantity": { "amount": 30, "unit": "mg" }, "substance": "vitamin_e_natural", "to": "iu", "expected": 44.776119402985074 }
+  ],
+  "alcohol": [
+    { "drink": { "amount": 355, "unit": "ml" }, "abv": 0.05, "expected": 14.00475 },
+    { "drink": { "amount": 12, "unit": "fl_oz_us" }, "abv": 0.05, "expected": 14.000108894887502 },
+    { "drink": { "amount": 150, "unit": "ml" }, "abv": 0.12, "expected": 14.202 },
+    { "drink": { "amount": 44, "unit": "ml" }, "abv": 0.4, "expected": 13.886400000000002 },
+    { "drink": { "amount": 500, "unit": "ml" }, "abv": 0, "expected": 0 }
+  ],
+  "standardDrinks": [
+    { "region": "US", "unit": "drink_us", "grams": 14 },
+    { "region": "KR", "unit": "drink_kr", "grams": 7 },
+    { "region": "JP", "unit": "drink_who", "grams": 10 },
+    { "region": "SG", "unit": "drink_who", "grams": 10 },
+    { "region": "IN", "unit": "drink_who", "grams": 10 },
+    { "region": null, "unit": "drink_who", "grams": 10 }
+  ]
+}

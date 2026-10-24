@@ -1,0 +1,6 @@
+// Copy to Local.xcconfig and fill in. Local.xcconfig is never committed.
+// The token lives on the server in /etc/fairytales/env as FAIRYTALES_TOKEN.
+FAIRYTALES_TOKEN = put-the-shared-token-here
+
+// To work against a server running on the Mac (the slashes are escaped on purpose):
+// FAIRYTALES_API_URL = http:/$()/localhost:8099

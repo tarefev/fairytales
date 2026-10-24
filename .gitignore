@@ -4,3 +4,26 @@
 # Editors
 .idea/
 *.swp
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Build artifacts
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.xcarchive
+
+# Go
+server/fairytalesd
+server/fairytalesd.linux
+
+# App settings with secrets
+ios/Config/Local.xcconfig

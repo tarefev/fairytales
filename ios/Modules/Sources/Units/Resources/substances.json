@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "version": 1,
+  "substances": [
+    { "id": "sodium", "equivalents": { "salt": 2.54 } },
+    { "id": "salt" },
+    { "id": "alcohol", "density": 0.789 },
+    { "id": "vitamin_d", "perIU": { "amount": 0.025, "unit": "mcg" } },
+    { "id": "vitamin_a_retinol", "perIU": { "amount": 0.3, "unit": "mcg" } },
+    { "id": "vitamin_a_beta_carotene", "perIU": { "amount": 0.6, "unit": "mcg" } },
+    { "id": "vitamin_e_natural", "perIU": { "amount": 0.67, "unit": "mg" } },
+    { "id": "vitamin_e_synthetic", "perIU": { "amount": 0.9, "unit": "mg" } }
+  ]
+}

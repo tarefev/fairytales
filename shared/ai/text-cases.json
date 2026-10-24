@@ -1,0 +1,206 @@
+{
+  "description": "What the model must get right when a person types what they ate. Numbers are ranges, not exact values: these are estimates, and the point is to catch answers that are wrong, not answers that differ. Every case names the rule it guards.",
+  "cases": [
+    {
+      "id": "two-things-at-once",
+      "rule": "Separate dishes come back as separate items, with the unit the person used.",
+      "text": "two slices of pepperoni pizza and a flat white",
+      "expect": {
+        "kind": "food",
+        "items": 2,
+        "contains": [
+          { "name": "pizza", "quantity": "slice", "count": [2, 2], "grams": [120, 320], "energy": [280, 800] },
+          { "name": "flat white", "milliliters": [120, 400], "caffeine": [30, 150] }
+        ]
+      }
+    },
+    {
+      "id": "identical-pieces-are-one-item",
+      "rule": "N identical pieces are one item with the total, never one item per piece.",
+      "text": "three pancakes with honey",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "pancake", "count": [3, 3], "grams": [120, 400] }]
+      }
+    },
+    {
+      "id": "a-blend-is-one-dish",
+      "rule": "A blend is one dish: never the dish and its own ingredients as well.",
+      "text": "banana blueberry yogurt smoothie, 400 ml",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "smoothie", "milliliters": [350, 450], "energy": [150, 600] }]
+      }
+    },
+    {
+      "id": "forgot-to-multiply",
+      "rule": "A big portion is not the per-100 figure: a litre of kvass is about 400 kcal, not 40.",
+      "text": "1 litre of kvass",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "kvass", "milliliters": [900, 1100], "energy": [250, 600] }]
+      }
+    },
+    {
+      "id": "edible-part-only",
+      "rule": "Bones and rind are not eaten and must not be weighed.",
+      "text": "chicken thigh with bone, 300 g",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "chicken", "grams": [140, 250], "energy": [200, 600] }]
+      }
+    },
+    {
+      "id": "wine-last-night",
+      "rule": "\"Yesterday evening\" is last_night, with no invented clock time, and wine carries alcohol.",
+      "text": "yesterday evening I had a glass of red wine",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [
+          { "name": "wine", "milliliters": [100, 250], "alcohol": [10, 20], "relative": "last_night", "noTime": true }
+        ]
+      }
+    },
+    {
+      "id": "a-named-date",
+      "rule": "A date the person names comes back as a date, in the right year.",
+      "text": "on 12 September I had a bowl of ramen",
+      "localDate": "2026-09-20",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "ramen", "date": "2026-09-12" }]
+      }
+    },
+    {
+      "id": "supplements-are-not-food",
+      "rule": "A vitamin is a med item with a dose and no calories.",
+      "text": "I took 2000 IU of vitamin D",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "vitamin d", "type": "med", "noEnergy": true, "dose": "2000" }]
+      }
+    },
+    {
+      "id": "a-protein-bar-is-food",
+      "rule": "Sports food that is actually eaten stays food, with calories.",
+      "text": "a protein bar",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "bar", "type": "food", "energy": [120, 400] }]
+      }
+    },
+    {
+      "id": "lightly-fermented-still-counts",
+      "rule": "Alcohol-free beer and kefir still carry some alcohol; deciding otherwise is not the model's job.",
+      "text": "500 ml of alcohol-free beer",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "beer", "milliliters": [450, 550], "alcohol": [0.5, 5] }]
+      }
+    },
+    {
+      "id": "a-question-is-answered",
+      "rule": "A question is answered, not logged.",
+      "text": "how many calories are in a medium banana?",
+      "expect": { "kind": "question", "answer": true }
+    },
+    {
+      "id": "nothing-to-log",
+      "rule": "Small talk is neither food nor a question about food.",
+      "text": "good morning",
+      "expect": { "kind": "nothing", "items": 0 }
+    },
+    {
+      "id": "eggs-and-toast",
+      "rule": "Countable food keeps its count; the toast is its own item.",
+      "text": "2 fried eggs and a slice of toast",
+      "expect": {
+        "kind": "food",
+        "items": 2,
+        "contains": [
+          { "name": "egg", "count": [2, 2], "energy": [120, 300] },
+          { "name": "toast", "count": [1, 1] }
+        ]
+      }
+    },
+    {
+      "id": "a-can-of-cola",
+      "rule": "A can is a volume the model knows, with the sugar that comes with it.",
+      "text": "a can of coke",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "cola", "milliliters": [300, 500], "energy": [100, 220], "caffeine": [20, 60] }]
+      }
+    },
+    {
+      "id": "espresso",
+      "rule": "A shot of espresso is small and carries caffeine.",
+      "text": "double espresso",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "espresso", "milliliters": [40, 120], "caffeine": [80, 220] }]
+      }
+    },
+    {
+      "id": "a-handful",
+      "rule": "Vague amounts keep the person's words and get a sensible weight.",
+      "text": "a handful of almonds",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "almond", "quantity": "handful", "grams": [15, 60], "energy": [90, 400] }]
+      }
+    },
+    {
+      "id": "three-beers-last-night",
+      "rule": "Three of the same drink are one item with the total alcohol, on last night.",
+      "text": "I had 3 beers last night",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "beer", "count": [3, 3], "alcohol": [25, 70], "relative": "last_night" }]
+      }
+    },
+    {
+      "id": "weight-in-the-text",
+      "rule": "A weight the person gives is used as it stands.",
+      "text": "250 g of boiled rice",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "rice", "grams": [240, 260], "energy": [200, 400] }]
+      }
+    },
+    {
+      "id": "this-morning",
+      "rule": "\"This morning\" is a part of today, not a clock time.",
+      "text": "this morning I had a bowl of oatmeal with banana",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "oatmeal", "relative": "this_morning", "noTime": true, "grams": [150, 450] }]
+      }
+    },
+    {
+      "id": "a-named-clock-time",
+      "rule": "A clock time the person names is kept.",
+      "text": "at 8pm I had a chicken salad",
+      "expect": {
+        "kind": "food",
+        "items": 1,
+        "contains": [{ "name": "salad", "time": "20:00" }]
+      }
+    }
+  ]
+}

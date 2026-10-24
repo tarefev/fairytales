@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Filled from App.xcconfig at build time; the token is never committed. -->
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>To turn what you say about your meal into text, on this phone.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>To write down what you say about your meal, on this phone.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>To read what you are eating from a photo.</string>
+	<key>FairytalesAPIURL</key>
+	<string>$(FAIRYTALES_API_URL)</string>
+	<key>FairytalesToken</key>
+	<string>$(FAIRYTALES_TOKEN)</string>
+	<!-- Lets a debug build talk to a server running on the Mac; the internet still needs HTTPS. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

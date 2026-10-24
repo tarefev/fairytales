@@ -1,0 +1,17 @@
+// Settings for the app target.
+//
+// Defaults live here; real values go in Local.xcconfig, which is not in the repository.
+// Copy Local.xcconfig.example to Local.xcconfig and fill it in. The include sits at the
+// bottom so local values win.
+
+// This app has no server of its own yet. When it gets one, put its address in
+// Local.xcconfig, escaping the slashes: FAIRYTALES_API_URL = https:/$()/api.example.com
+FAIRYTALES_API_URL =
+// Shared token for that server, when it exists.
+FAIRYTALES_TOKEN =
+
+// Xcode only substitutes Info.plist keys it knows about, so ours live in a plist of our
+// own, which it merges with the generated one.
+INFOPLIST_FILE = Config/Info.plist
+
+#include? "Local.xcconfig"
