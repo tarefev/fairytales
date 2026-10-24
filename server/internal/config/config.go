@@ -3,7 +3,6 @@
 package config
 
 import (
-	"errors"
 	"os"
 	"time"
 )
@@ -13,7 +12,9 @@ type Config struct {
 	// Addr is where to listen. Caddy sits in front and holds the certificate,
 	// so by default we only listen on the loopback.
 	Addr string
-	// OpenAIKey never appears in logs or answers.
+	// OpenAIKey never appears in logs or answers. It may be empty while the machine
+	// is being set up: the server still starts, and says so on the one request that
+	// needs it, rather than refusing to run at all.
 	OpenAIKey string
 	Model     string
 	// Token, when set, must arrive as "Authorization: Bearer <token>".
@@ -22,19 +23,20 @@ type Config struct {
 	RequestTimeout time.Duration
 }
 
-// Load reads the environment and says what is missing.
-func Load() (Config, error) {
-	config := Config{
+// Load reads the environment.
+func Load() Config {
+	return Config{
 		Addr:           value("FAIRYTALES_ADDR", "127.0.0.1:8080"),
 		OpenAIKey:      os.Getenv("OPENAI_API_KEY"),
 		Model:          value("FAIRYTALES_MODEL", "gpt-5.1"),
 		Token:          os.Getenv("FAIRYTALES_TOKEN"),
 		RequestTimeout: 90 * time.Second,
 	}
-	if config.OpenAIKey == "" {
-		return config, errors.New("OPENAI_API_KEY is not set")
-	}
-	return config, nil
+}
+
+// HasModel says whether the server can ask a model anything at all.
+func (c Config) HasModel() bool {
+	return c.OpenAIKey != ""
 }
 
 func value(name, fallback string) string {

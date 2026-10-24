@@ -19,10 +19,10 @@ import (
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
-	settings, err := config.Load()
-	if err != nil {
-		log.Error("cannot start", "error", err)
-		os.Exit(1)
+	settings := config.Load()
+	if !settings.HasModel() {
+		// The machine can be up before the key is: say so once, plainly.
+		log.Warn("no model key yet, recognition will refuse until OPENAI_API_KEY is set")
 	}
 
 	model := recognize.OpenAI{
@@ -43,7 +43,7 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
-		log.Info("listening", "addr", settings.Addr, "model", settings.Model, "token", settings.Token != "")
+		log.Info("listening", "addr", settings.Addr, "model", settings.Model, "token", settings.Token != "", "modelKey", settings.HasModel())
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("stopped", "error", err)
 			os.Exit(1)
