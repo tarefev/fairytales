@@ -21,6 +21,12 @@ type Config struct {
 	// It keeps strangers from spending our model budget.
 	Token          string
 	RequestTimeout time.Duration
+	// AnthropicKey is for the game master (Claude). Without it the game endpoints refuse.
+	AnthropicKey string
+	// GameWorld is the prepared world to play, GameModel the Claude model, StateDir where games are saved.
+	GameWorld string
+	GameModel string
+	StateDir  string
 }
 
 // Load reads the environment.
@@ -31,6 +37,10 @@ func Load() Config {
 		Model:          value("FAIRYTALES_MODEL", "gpt-5.1"),
 		Token:          os.Getenv("FAIRYTALES_TOKEN"),
 		RequestTimeout: 90 * time.Second,
+		AnthropicKey:   os.Getenv("ANTHROPIC_API_KEY"),
+		GameWorld:      value("FAIRYTALES_WORLD", "odyssey"),
+		GameModel:      os.Getenv("FAIRYTALES_GAME_MODEL"),
+		StateDir:       value("STATE_DIRECTORY", "state"),
 	}
 }
 

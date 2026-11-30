@@ -13,6 +13,8 @@ import (
 
 	"github.com/tarefev/fairytales/server/internal/api"
 	"github.com/tarefev/fairytales/server/internal/config"
+	"github.com/tarefev/fairytales/server/internal/game"
+	"github.com/tarefev/fairytales/server/internal/llm"
 	"github.com/tarefev/fairytales/server/internal/recognize"
 )
 
@@ -30,12 +32,22 @@ func main() {
 		Model:  settings.Model,
 		Client: &http.Client{Timeout: settings.RequestTimeout},
 	}
+	handler := api.New(model, settings.Token, settings.RequestTimeout, log)
+	if settings.AnthropicKey == "" {
+		log.Warn("no ANTHROPIC_API_KEY, the game is off")
+	} else if bible, err := game.Load(settings.GameWorld); err != nil {
+		log.Error("the game world did not load, the game is off", "world", settings.GameWorld, "error", err)
+	} else {
+		engine := game.NewEngine(bible, llm.New(settings.GameModel), game.Store{Dir: settings.StateDir}, log)
+		handler.WithGame(engine)
+		log.Info("game on", "world", settings.GameWorld, "characters", len(bible.Characters), "hero", bible.Hero.Name, "state", settings.StateDir)
+	}
 	server := &http.Server{
 		Addr:              settings.Addr,
-		Handler:           api.New(model, settings.Token, settings.RequestTimeout, log).Handler(),
+		Handler:           handler.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      settings.RequestTimeout + 30*time.Second,
+		WriteTimeout:      5 * time.Minute, // a game move after a long absence takes two calls to the model
 		IdleTimeout:       60 * time.Second,
 	}
 

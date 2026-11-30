@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-30T20:21:26+08:00",
+  "dollars": 2.581564,
+  "model": "claude-opus-5-5",
+  "usage": {
+    "In": 2863,
+    "Out": 9922,
+    "CacheWrite": 296459,
+    "CacheRead": 0
+  }
+}

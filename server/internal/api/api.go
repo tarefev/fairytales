@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tarefev/fairytales/server/internal/game"
 	"github.com/tarefev/fairytales/server/internal/recognize"
 )
 
@@ -23,6 +24,7 @@ type Server struct {
 	timeout time.Duration
 	limiter *limiter
 	log     *slog.Logger
+	game    *game.Engine
 }
 
 // New builds the server. An empty token turns the check off, which is only for local work.
@@ -43,6 +45,8 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(writer, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.Handle("POST /v1/recognize", s.authorized(http.HandlerFunc(s.recognize)))
+	mux.Handle("GET /v1/game", s.authorized(http.HandlerFunc(s.gameOpen)))
+	mux.Handle("POST /v1/game/act", s.authorized(http.HandlerFunc(s.gameAct)))
 	return s.logged(s.limited(mux))
 }
 
