@@ -9,14 +9,17 @@ final class GameModel {
     private(set) var place = ""
     private(set) var condition = ""
     private(set) var inventory: [String] = []
+    private(set) var reputation: [Rumor] = []
     private(set) var pending: String?
     private(set) var isLoading = false
     var failure: String?
 
-    private let client: GameClient
+    let client: GameClient
+    let narrator: Narrator
 
     init(client: GameClient) {
         self.client = client
+        narrator = Narrator(client: client)
     }
 
     var isBusy: Bool { pending != nil || isLoading }
@@ -34,25 +37,33 @@ final class GameModel {
         }
     }
 
-    func act(_ text: String) async {
+    /// Plays the hero's move. False when it did not reach the master, so the words can go back to the field.
+    @discardableResult
+    func act(_ text: String) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isBusy else { return }
+        guard !text.isEmpty, !isBusy else { return false }
+        narrator.stop()
         pending = text
         defer { pending = nil }
         do {
             apply(try await client.act(text))
             failure = nil
+            return true
         } catch {
             failure = error.localizedDescription
+            return false
         }
     }
 
     private func apply(_ snapshot: GameSnapshot) {
         let known = Set(entries.map(\.id))
-        entries.append(contentsOf: (snapshot.entries ?? []).filter { !known.contains($0.id) })
+        let added = (snapshot.entries ?? []).filter { !known.contains($0.id) }
+        narrator.arrived(added, firstOpening: entries.isEmpty)
+        entries.append(contentsOf: added)
         clock = snapshot.clock
         place = snapshot.place
         condition = snapshot.condition
         inventory = snapshot.inventory ?? []
+        reputation = snapshot.reputation ?? []
     }
 }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/tarefev/fairytales/server/internal/game"
 	"github.com/tarefev/fairytales/server/internal/llm"
 	"github.com/tarefev/fairytales/server/internal/recognize"
+	"github.com/tarefev/fairytales/server/internal/speak"
+	"github.com/tarefev/fairytales/server/internal/transcribe"
 )
 
 func main() {
@@ -42,6 +45,17 @@ func main() {
 		handler.WithGame(engine)
 		log.Info("game on", "world", settings.GameWorld, "characters", len(bible.Characters), "hero", bible.Hero.Name, "state", settings.StateDir)
 	}
+	if settings.HasModel() {
+		handler.WithVoice(
+			transcribe.OpenAI{Key: settings.OpenAIKey, Model: settings.TranscribeModel, Client: &http.Client{Timeout: settings.RequestTimeout}},
+			transcribe.LiveOpenAI{Key: settings.OpenAIKey, Model: settings.LiveModel},
+			speak.Cached{
+				Speaker: speak.OpenAI{Key: settings.OpenAIKey, Model: settings.SpeechModel, Voice: settings.Voice, Client: &http.Client{Timeout: 3 * time.Minute}},
+				Dir:     filepath.Join(settings.StateDir, "speech"),
+			},
+		)
+		log.Info("voice on", "transcribe", settings.TranscribeModel, "live", settings.LiveModel, "speech", settings.SpeechModel, "voice", settings.Voice)
+	}
 	server := &http.Server{
 		Addr:              settings.Addr,
 		Handler:           handler.Handler(),
@@ -64,7 +78,8 @@ func main() {
 
 	<-stop
 	log.Info("shutting down")
-	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// A move in flight takes 20–40 s; let it finish and save before the restart (systemd waits 90 s).
+	shutdown, cancel := context.WithTimeout(context.Background(), 80*time.Second)
 	defer cancel()
 	if err := server.Shutdown(shutdown); err != nil {
 		log.Error("shutdown", "error", err)

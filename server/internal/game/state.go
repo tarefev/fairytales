@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -31,6 +33,7 @@ type State struct {
 	LastTick  int                  `json:"last_tick"`  // game minute of the last off-screen world move
 	Rumors    []string             `json:"rumors"`
 	World     []string             `json:"world"` // recent off-screen events, newest last
+	Rolls     []string             `json:"rolls"` // the dice of the last moves, for looking into later
 	Log       []Entry              `json:"log"`
 	NextID    int                  `json:"next_id"`
 	Save      *Snapshot            `json:"save,omitempty"`
@@ -41,12 +44,38 @@ type Player struct {
 	Condition string   `json:"condition"`
 	Inventory []string `json:"inventory"`
 	Knows     []string `json:"knows"` // what the player has learned, hints about himself included
+	// Reputation is what is said about the hero, by group or place: the suitors, Ithaca, the swineherds.
+	Reputation []Rumor `json:"reputation"`
+}
+
+// Rumor is what one group or place says about the hero.
+type Rumor struct {
+	Who  string `json:"who"`
+	View string `json:"view"`
+}
+
+// spread puts new talk about the hero in place of the old talk of the same people.
+func (p *Player) spread(news []Rumor) {
+	for _, r := range news {
+		if strings.TrimSpace(r.Who) == "" || strings.TrimSpace(r.View) == "" {
+			continue
+		}
+		if i := slices.IndexFunc(p.Reputation, func(old Rumor) bool { return strings.EqualFold(old.Who, r.Who) }); i >= 0 {
+			p.Reputation[i].View = r.View
+		} else {
+			p.Reputation = append(p.Reputation, r)
+		}
+	}
+	if len(p.Reputation) > 12 {
+		p.Reputation = p.Reputation[len(p.Reputation)-12:]
+	}
 }
 
 type NPCState struct {
 	Location string   `json:"location"`
 	Doing    string   `json:"doing"`
 	Mood     string   `json:"mood"`
+	Attitude int      `json:"attitude"` // to the hero: -5 enemy, 0 stranger, 5 devoted
 	Memory   []string `json:"memory"`
 	Gone     bool     `json:"gone"` // dead or out of the story
 }

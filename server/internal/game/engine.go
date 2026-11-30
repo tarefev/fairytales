@@ -19,12 +19,14 @@ import (
 const masterRole = `Ты — ведущий текстовой ролевой игры (MUD) в мире «Одиссеи». Игрок — странник, которого нет в книге; его карточку и тайну ты видишь ниже, игрок — нет.
 
 Как вести:
-- Пиши по-русски, от второго лица («ты»), в настоящем времени, слогом этого перевода: торжественно, с постоянными эпитетами и подробностями быта, но ясно. Обычно 80–200 слов, для важной сцены до 300.
+- Пиши по-русски, от второго лица («ты»), в настоящем времени, слогом этого перевода: торжественно, с постоянными эпитетами и подробностями быта, но ясно.
 - Показывай, а не рассказывай. Кто такой герой, откуда и что скрывает, игрок узнаёт только намёками: по шраму, по вещи, по тому, как на него смотрят, что вспоминается, кто его узнаёт. Не больше одного нового намёка за ход и только когда к месту. Прямо тайну не называй никогда, пока игрок сам до неё не дойдёт.
 - Мир живёт сам. Персонажи рядом действуют по своим мотивам и делам, говорят своим голосом, сами заговаривают, вмешиваются, уходят. Не жди, пока игрок спросит.
+- Люди здесь не стерильны. Кто по характеру груб, надменен, жаден, труслив или жесток, тот и ведёт себя так: насмехается, лжёт, торгуется, угрожает, толкает, доносит, предаёт, требует платы за помощь. Женихи нагло пируют на чужом и презирают нищих и чужаков, неверные слуги им прислуживают. Не смягчай их и не делай всех вежливыми. Добрые тоже бывают усталыми, подозрительными и скупыми.
+- Люди помнят. У каждого своё отношение к герою (attitude от −5 враг до +5 предан) и своя память о нём; о герое ходит молва. Отношение меняют поступки: щедрость, дерзость, ложь, сила, позор. Молва расходится и опережает героя.
 - Игрок может пытаться что угодно, но успех решают законы мира, силы и мотивы людей и богов. Не всё удаётся; безрассудство наказывается.
 - Канон книги идёт своим чередом, пока игрок в него не вмешался; вмешался — последствия настоящие.
-- Не пиши за игрока его слова и решения; закончи ход так, чтобы было ясно, что вокруг и чего ждут от него.
+- Не пиши за игрока его слова и решения; заканчивай так, чтобы было ясно, что вокруг и чего ждут от него.
 - Боги вмешиваются редко, по своим мотивам и обычно в чужом облике.`
 
 // Engine runs the games. One mutex is enough for a handful of players.
@@ -35,10 +37,11 @@ type Engine struct {
 	log   *slog.Logger
 	mu    sync.Mutex
 	now   func() time.Time
+	dice  func(n int) int
 }
 
 func NewEngine(b *Bible, c *llm.Client, store Store, log *slog.Logger) *Engine {
-	return &Engine{bible: b, llm: c, store: store, log: log, now: time.Now}
+	return &Engine{bible: b, llm: c, store: store, log: log, now: time.Now, dice: defaultDice}
 }
 
 // View is what the app shows.
@@ -48,10 +51,12 @@ type View struct {
 	Place     string   `json:"place"`
 	Condition string   `json:"condition"`
 	Inventory []string `json:"inventory"`
+	// What is said about the hero, by whom: the hero hears it, it is no secret.
+	Reputation []Rumor `json:"reputation"`
 }
 
 func (e *Engine) view(s *State, entries []Entry) View {
-	return View{Entries: entries, Clock: s.Clock(), Place: e.bible.PlaceName(s.Player.Location), Condition: s.Player.Condition, Inventory: s.Player.Inventory}
+	return View{Entries: entries, Clock: s.Clock(), Place: e.bible.PlaceName(s.Player.Location), Condition: s.Player.Condition, Inventory: s.Player.Inventory, Reputation: s.Player.Reputation}
 }
 
 func (e *Engine) load(player string) (*State, error) {
@@ -147,7 +152,7 @@ func (e *Engine) system() []anthropic.BetaTextBlockParam {
 	return []anthropic.BetaTextBlockParam{{Text: masterRole}, llm.Cached(e.bible.staticPrompt())}
 }
 
-func (e *Engine) ask(ctx context.Context, task string, schema map[string]any, effort anthropic.BetaOutputConfigEffort, into any) error {
+func (e *Engine) ask(ctx context.Context, pass, task string, schema map[string]any, effort anthropic.BetaOutputConfigEffort, into any) error {
 	text, usage, err := e.llm.Ask(ctx, llm.Request{
 		System:    e.system(),
 		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(task))},
@@ -155,140 +160,11 @@ func (e *Engine) ask(ctx context.Context, task string, schema map[string]any, ef
 		Effort:    effort,
 		MaxTokens: 32000,
 	})
-	e.log.Info("master", "usage", usage.String())
+	e.log.Info("master", "pass", pass, "usage", usage.String())
 	if err != nil {
 		return err
 	}
 	return json.Unmarshal([]byte(text), into)
-}
-
-// --- one move of the player ---
-
-type npcUpdate struct {
-	ID       string `json:"id"`
-	Location string `json:"location"`
-	Doing    string `json:"doing"`
-	Mood     string `json:"mood"`
-	Remember string `json:"remember"`
-	Gone     bool   `json:"gone"`
-}
-
-type turnAnswer struct {
-	Narration      string      `json:"narration"`
-	Minutes        int         `json:"minutes"`
-	PlayerLocation string      `json:"player_location"`
-	Condition      string      `json:"condition"`
-	NPCs           []npcUpdate `json:"npcs"`
-	InventoryAdd   []string    `json:"inventory_add"`
-	InventoryDrop  []string    `json:"inventory_remove"`
-	Learned        []string    `json:"learned"`
-	Died           bool        `json:"died"`
-	Wake           string      `json:"wake"`
-	SavePoint      bool        `json:"save_point"`
-}
-
-func (e *Engine) turn(ctx context.Context, s *State, input string) error {
-	var a turnAnswer
-	if err := e.ask(ctx, e.turnTask(s, input), turnSchema, anthropic.BetaOutputConfigEffortMedium, &a); err != nil {
-		return err
-	}
-	s.add("player", input)
-	s.Minute += max(a.Minutes, 1)
-	if a.Died {
-		s.add("dream", a.Narration)
-		s.restore()
-		wake := a.Wake
-		if wake == "" {
-			wake = "Ты вздрагиваешь и просыпаешься. Сердце колотится, во рту горько: это был лишь дурной сон, посланный, видно, недобрым богом."
-		}
-		s.add("narration", wake)
-		return nil
-	}
-	s.add("narration", a.Narration)
-	if e.bible.Place(a.PlayerLocation) != nil {
-		s.Player.Location = a.PlayerLocation
-	}
-	if a.Condition != "" {
-		s.Player.Condition = a.Condition
-	}
-	for _, drop := range a.InventoryDrop {
-		s.Player.Inventory = slices.DeleteFunc(s.Player.Inventory, func(it string) bool { return strings.EqualFold(it, drop) })
-	}
-	s.Player.Inventory = append(s.Player.Inventory, a.InventoryAdd...)
-	s.Player.Knows = append(s.Player.Knows, a.Learned...)
-	e.applyNPCs(s, a.NPCs)
-	if a.SavePoint {
-		s.save()
-	}
-	return nil
-}
-
-func (e *Engine) applyNPCs(s *State, updates []npcUpdate) {
-	for _, u := range updates {
-		n := s.NPCs[u.ID]
-		if n == nil || e.bible.Character(u.ID) == nil {
-			continue
-		}
-		if e.bible.Place(u.Location) != nil {
-			n.Location = u.Location
-		}
-		if u.Doing != "" {
-			n.Doing = u.Doing
-		}
-		if u.Mood != "" {
-			n.Mood = u.Mood
-		}
-		if u.Remember != "" {
-			n.Memory = append(n.Memory, u.Remember)
-			if len(n.Memory) > 6 {
-				n.Memory = n.Memory[len(n.Memory)-6:]
-			}
-		}
-		n.Gone = n.Gone || u.Gone
-	}
-}
-
-func (e *Engine) turnTask(s *State, input string) string {
-	var t strings.Builder
-	w := func(format string, args ...any) { fmt.Fprintf(&t, format, args...) }
-	w("Задача: ход ведущего.\n\nСейчас: %s (игровая минута %d).\n", s.Clock(), s.Minute)
-	w("%s\n", e.canonNow(s))
-	w("\nГерой: %s. При себе: %s.\n", s.Player.Condition, strings.Join(s.Player.Inventory, ", "))
-	if len(s.Player.Knows) > 0 {
-		w("Игрок уже узнал (о себе и о мире): %s\n", strings.Join(lastN(s.Player.Knows, 15), "; "))
-	}
-	if p := e.bible.Place(s.Player.Location); p != nil {
-		var ways []string
-		for _, c := range p.Connections {
-			ways = append(ways, e.bible.PlaceName(c.To)+" ("+c.To+"): "+c.How)
-		}
-		w("\nМесто: %s (%s). %s %s\nПути отсюда: %s\n", p.Name, p.ID, p.Description, p.Senses, strings.Join(ways, "; "))
-	}
-	w("\nРядом с героем:\n")
-	here := e.present(s)
-	if len(here) == 0 {
-		w("никого\n")
-	}
-	for i, c := range here {
-		n := s.NPCs[c.ID]
-		if i >= 18 {
-			w("- ещё здесь: %s (%s)\n", c.Name, c.ID)
-			continue
-		}
-		w("- %s\n  Сейчас: %s; настроение: %s; помнит: %s\n", c.profile(), or(n.Doing, "—"), or(n.Mood, "—"), or(strings.Join(n.Memory, "; "), "—"))
-	}
-	if len(s.Rumors) > 0 {
-		w("\nВести и слухи, дошедшие сюда: %s\n", strings.Join(lastN(s.Rumors, 5), "; "))
-	}
-	if len(s.World) > 0 {
-		w("\nЧто недавно случилось в мире за кадром (игрок этого не видел, это фон): %s\n", strings.Join(lastN(s.World, 6), "; "))
-	}
-	w("\nПоследние ходы:\n")
-	for _, en := range lastN(s.Log, 10) {
-		w("[%s] %s\n", en.Kind, en.Text)
-	}
-	w("\nИгрок: «%s»\n\nОпиши, что происходит. В npcs обнови тех, кто действовал, переместился или запомнил что-то важное. minutes — сколько игровых минут заняло действие. player_location — id места, где герой оказался. died=true только если герой погиб; тогда narration описывает гибель, а wake — как он просыпается в холодном поту от дурного сна там, где в последний раз был в безопасности. save_point=true, когда герой в безопасности: уснул, отдохнул, принят гостем.", input)
-	return t.String()
 }
 
 // present are the characters at the hero's place, the important ones first.
@@ -327,16 +203,17 @@ func (e *Engine) canonNow(s *State) string {
 // --- the world moves off-screen ---
 
 type worldAnswer struct {
-	Events    []string    `json:"events"`
-	NPCs      []npcUpdate `json:"npcs"`
-	Rumors    []string    `json:"rumors"`
-	CanonSong int         `json:"canon_song"`
-	Away      string      `json:"away"`
+	Reputation []Rumor     `json:"reputation"`
+	Events     []string    `json:"events"`
+	NPCs       []npcUpdate `json:"npcs"`
+	Rumors     []string    `json:"rumors"`
+	CanonSong  int         `json:"canon_song"`
+	Away       string      `json:"away"`
 }
 
 func (e *Engine) worldMove(ctx context.Context, s *State, away bool) error {
 	var a worldAnswer
-	if err := e.ask(ctx, e.worldTask(s, away), worldSchema, anthropic.BetaOutputConfigEffortLow, &a); err != nil {
+	if err := e.ask(ctx, "world", e.worldTask(s, away), worldSchema, anthropic.BetaOutputConfigEffortLow, &a); err != nil {
 		return err
 	}
 	here := map[string]bool{}
@@ -350,6 +227,7 @@ func (e *Engine) worldMove(ctx context.Context, s *State, away bool) error {
 		}
 	}
 	e.applyNPCs(s, off)
+	s.Player.spread(a.Reputation)
 	s.World = lastN(append(s.World, a.Events...), 30)
 	s.Rumors = lastN(append(s.Rumors, a.Rumors...), 12)
 	if a.CanonSong > s.CanonSong && a.CanonSong <= len(e.bible.World.Songs) {
@@ -399,14 +277,17 @@ func (e *Engine) worldTask(s *State, away bool) string {
 		if _, ok := byPlace[n.Location]; !ok {
 			places = append(places, n.Location)
 		}
-		byPlace[n.Location] = append(byPlace[n.Location], fmt.Sprintf("- %s (%s): хочет %s; дела: %s; сейчас: %s; настроение: %s; помнит: %s",
-			c.Name, c.ID, c.Motivation, strings.Join(c.Agenda, "; "), or(n.Doing, "—"), or(n.Mood, "—"), or(strings.Join(n.Memory, "; "), "—")))
+		byPlace[n.Location] = append(byPlace[n.Location], fmt.Sprintf("- %s (%s): хочет %s; дела: %s; сейчас: %s; настроение: %s; к герою: %+d; помнит: %s",
+			c.Name, c.ID, c.Motivation, strings.Join(c.Agenda, "; "), or(n.Doing, "—"), or(n.Mood, "—"), n.Attitude, or(strings.Join(n.Memory, "; "), "—")))
 	}
 	slices.Sort(places)
 	for _, p := range places {
 		w("\n## %s (%s)\n%s\n", e.bible.PlaceName(p), p, strings.Join(byPlace[p], "\n"))
 	}
-	w("\nСделай ход мира: что каждый или каждая группа сделали за это время по своим мотивам и по канону, если игрок его не изменил. В npcs — только те, у кого что-то изменилось; персонажей рядом с героем не трогай. Перемещения должны быть возможны за прошедшее время. canon_song — до какой песни дошёл сюжет книги. rumors — вести, которые могут дойти до места героя. ")
+	if len(s.Player.Reputation) > 0 {
+		w("\nМолва о герое: %s\n", reputationLine(s.Player.Reputation))
+	}
+	w("\nСделай ход мира: что каждый или каждая группа сделали за это время по своим мотивам и по канону, если игрок его не изменил. В npcs — только те, у кого что-то изменилось; персонажей рядом с героем не трогай. Перемещения должны быть возможны за прошедшее время. canon_song — до какой песни дошёл сюжет книги. rumors — вести, которые могут дойти до места героя. reputation — как молва о герое разошлась или изменилась: кто (группа или место) и что теперь говорит; пусто, если не менялась. ")
 	if away {
 		w("away — 2–5 предложений в стиле книги: что герой видит, слышит или узнаёт, вернувшись, только то, что можно заметить в его месте.")
 	} else {
@@ -434,24 +315,11 @@ var npcSchema = map[string]any{"type": "array", "description": "изменени
 	"id":       str("id персонажа"),
 	"location": str("id места, где он теперь"),
 	"doing":    str("что делает сейчас"),
-	"mood":     str("настроение и отношение к герою"),
+	"mood":     str("настроение сейчас"),
+	"attitude": map[string]any{"type": "integer", "description": "отношение к герою теперь, от -5 (враг) до 5 (предан); 0 — чужой"},
 	"remember": str("что запомнил важного; пусто, если ничего"),
 	"gone":     map[string]any{"type": "boolean", "description": "погиб или ушёл из истории"},
 })}
-
-var turnSchema = obj(map[string]any{
-	"narration":        str("текст хода для игрока"),
-	"minutes":          map[string]any{"type": "integer", "description": "сколько игровых минут заняло"},
-	"player_location":  str("id места героя после хода"),
-	"condition":        str("состояние героя: здоровье, усталость, раны"),
-	"npcs":             npcSchema,
-	"inventory_add":    strs("что герой получил"),
-	"inventory_remove": strs("что герой потерял или отдал, теми же словами, что в списке"),
-	"learned":          strs("что игрок узнал важного, в том числе намёки о себе"),
-	"died":             map[string]any{"type": "boolean"},
-	"wake":             str("пробуждение от дурного сна, если died; иначе пусто"),
-	"save_point":       map[string]any{"type": "boolean"},
-})
 
 var worldSchema = obj(map[string]any{
 	"events":     strs("что случилось в мире за это время, коротко"),
@@ -459,6 +327,7 @@ var worldSchema = obj(map[string]any{
 	"rumors":     strs("вести, которые могут дойти до героя"),
 	"canon_song": map[string]any{"type": "integer"},
 	"away":       str("что герой замечает, вернувшись; пусто, если не отсутствовал"),
+	"reputation": reputationSchema,
 })
 
 func lastN[T any](items []T, n int) []T {

@@ -12,6 +12,8 @@ import (
 
 	"github.com/tarefev/fairytales/server/internal/game"
 	"github.com/tarefev/fairytales/server/internal/recognize"
+	"github.com/tarefev/fairytales/server/internal/speak"
+	"github.com/tarefev/fairytales/server/internal/transcribe"
 )
 
 // Requests one address may make per minute. The endpoint costs money on every call.
@@ -25,6 +27,10 @@ type Server struct {
 	limiter *limiter
 	log     *slog.Logger
 	game    *game.Engine
+	// voice: off until WithVoice
+	transcriber transcribe.Transcriber
+	listener    transcribe.Listener
+	speaker     speak.Speaker
 }
 
 // New builds the server. An empty token turns the check off, which is only for local work.
@@ -47,6 +53,11 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/recognize", s.authorized(http.HandlerFunc(s.recognize)))
 	mux.Handle("GET /v1/game", s.authorized(http.HandlerFunc(s.gameOpen)))
 	mux.Handle("POST /v1/game/act", s.authorized(http.HandlerFunc(s.gameAct)))
+	if s.transcriber != nil {
+		mux.Handle("POST /v1/transcribe", s.authorized(http.HandlerFunc(s.transcribe)))
+		mux.Handle("GET /v1/listen", s.authorized(http.HandlerFunc(s.listen)))
+		mux.Handle("POST /v1/speak", s.authorized(http.HandlerFunc(s.speak)))
+	}
 	return s.logged(s.limited(mux))
 }
 
@@ -97,6 +108,9 @@ func (w *statusWriter) WriteHeader(status int) {
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
 }
+
+// Unwrap lets the WebSocket take the connection over, and lets a handler set its deadlines.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func address(request *http.Request) string {
 	// Caddy runs in front, so the real address arrives in a header.
